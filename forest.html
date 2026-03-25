@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>魔法森林 - 因數討伐戰</title>
+    <style>
+        /* --- CSS 奇幻森林風格 --- */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(to bottom, #1a0b2e, #4a1c40, #112a46); /* 深夜魔法森林 */
+            color: #fff; margin: 0; padding: 15px;
+            display: flex; justify-content: center; align-items: center;
+            height: 100vh; box-sizing: border-box; overflow: hidden;
+        }
+
+        #game-container {
+            width: 100%; max-width: 650px; height: 100%; max-height: 900px;
+            background-color: rgba(0, 0, 0, 0.6); border-radius: 20px;
+            padding: 15px; box-sizing: border-box;
+            box-shadow: 0 0 30px rgba(156, 39, 176, 0.3);
+            display: flex; flex-direction: column; align-items: center;
+            border: 4px solid #9c27b0; position: relative; transition: box-shadow 0.3s;
+        }
+
+        /* 受傷時的畫面紅光震動 */
+        .damage-flash {
+            box-shadow: inset 0 0 50px 20px rgba(255, 0, 0, 0.8) !important;
+            border-color: #ff1744 !important;
+            animation: screenShake 0.4s;
+        }
+        @keyframes screenShake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-10px) rotate(-1deg); }
+            40% { transform: translateX(10px) rotate(1deg); }
+            60% { transform: translateX(-10px) rotate(-1deg); }
+            80% { transform: translateX(10px) rotate(1deg); }
+        }
+
+        /* --- 頂部召喚進度條 --- */
+        #top-bar {
+            width: 100%; background-color: rgba(255, 255, 255, 0.1); border-radius: 12px; 
+            padding: 15px; box-sizing: border-box; margin-bottom: 10px; flex-shrink: 0;
+            border: 2px solid #e040fb; text-align: center; position: relative;
+        }
+        .progress-title { font-size: 1.2rem; color: #ea80fc; font-weight: bold; margin-bottom: 8px;}
+        .progress-bg { width: 100%; height: 20px; background-color: #333; border-radius: 10px; overflow: hidden; border: 2px solid #ce93d8; box-sizing: border-box;}
+        .progress-fill { height: 100%; background: linear-gradient(90deg, #ff4081, #e040fb, #00e5ff); width: 0%; transition: width 0.5s ease-out; box-shadow: 0 0 15px #e040fb;}
+        .star-count { position: absolute; right: 20px; top: 12px; font-size: 1.5rem; font-weight: bold; color: #ffeb3b; text-shadow: 0 0 10px #ffeb3b;}
+
+        /* 任務看板 */
+        #mission-board {
+            background-color: rgba(0, 0, 0, 0.5); border: 2px dashed #00e5ff;
+            border-radius: 12px; padding: 15px; width: 100%; text-align: center;
+            box-sizing: border-box; margin-bottom: 10px; flex-shrink: 0; position: relative;
+        }
+        #btn-random {
+            position: absolute; top: 15px; right: 15px; background-color: #00b0ff; color: white; border: none;
+            padding: 8px 12px; font-size: 1rem; font-weight: bold; border-radius: 8px; 
+            cursor: pointer; box-shadow: 0 4px 0 #0081cb; transition: 0.1s;
+        }
+        #btn-random:active { transform: translateY(4px); box-shadow: 0 0 0 #0081cb; }
+        .mission-title { font-size: 1.3rem; color: #84ffff; margin-bottom: 5px;}
+        .target-number { font-size: 2.8rem; font-weight: bold; color: #18ffff; text-shadow: 0 0 20px #18ffff; margin: 0; font-family: monospace;}
+
+        /* 戰鬥訊息 */
+        #combat-msg { font-size: 1.3rem; font-weight: bold; color: #ffeb3b; text-align: center; min-height: 35px; margin-bottom: 5px; text-shadow: 0 0 5px #ffeb3b;}
+
+        /* --- 戰鬥區 (怪獸森林) --- */
+        #battle-arena {
+            width: 100%; flex: 1; background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><text x="10" y="40" font-size="20" fill="rgba(255,255,255,0.1)">🌲</text></svg>');
+            border: 2px solid #64dd17; border-radius: 12px; padding: 15px; box-sizing: border-box;
+            display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-start; gap: 15px;
+            margin-bottom: 10px; overflow-y: auto; position: relative; background-color: rgba(0,0,0,0.4);
+        }
+
+        /* 怪獸卡片 */
+        .monster {
+            width: 80px; height: 90px; display: flex; flex-direction: column; align-items: center;
+            justify-content: flex-end; position: relative; cursor: pointer; transition: transform 0.2s;
+        }
+        .monster:hover { transform: scale(1.1); filter: brightness(1.2); }
+        .monster-sprite { font-size: 4rem; line-height: 1; filter: drop-shadow(0 5px 5px rgba(0,0,0,0.8)); transition: all 0.3s; z-index: 2;}
+        .monster-number {
+            background-color: #000; color: #ff1744; border: 2px solid #ff1744; border-radius: 50%;
+            width: 35px; height: 35px; display: flex; justify-content: center; align-items: center;
+            font-size: 1.2rem; font-weight: bold; position: absolute; bottom: -5px; right: -5px;
+            box-shadow: 0 0 10px #ff1744; z-index: 3; font-family: monospace;
+        }
+
+        /* 怪獸受擊與攻擊特效 */
+        .monster.defeated .monster-sprite { transform: scale(0) rotate(180deg); opacity: 0; }
+        .monster.defeated .monster-number { opacity: 0; }
+        .monster.attacking { z-index: 10; animation: monsterLunge 0.5s ease-in-out; }
+        
+        @keyframes monsterLunge {
+            0% { transform: scale(1) translateY(0); }
+            50% { transform: scale(2) translateY(-20px); filter: drop-shadow(0 0 20px red); }
+            100% { transform: scale(1) translateY(0); }
+        }
+
+        /* 飛行星星特效 */
+        .flying-star {
+            position: fixed; font-size: 2.5rem; z-index: 1000; pointer-events: none;
+            transition: transform 0.8s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.8s;
+            filter: drop-shadow(0 0 10px #ffeb3b); text-shadow: 0 0 10px #ffeb3b;
+        }
+
+        /* --- 獨角獸慶祝畫面 --- */
+        #unicorn-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, #4a148c, #12005e); z-index: 100;
+            display: none; flex-direction: column; justify-content: center; align-items: center; border-radius: 15px;
+            overflow: hidden;
+        }
+        .unicorn-icon { font-size: 8rem; animation: floatUp 2s ease-in-out infinite alternate, glow 2s infinite alternate; filter: drop-shadow(0 0 20px #e040fb);}
+        .celeb-title { font-size: 3rem; color: #ffeb3b; font-weight: bold; text-align: center; margin: 10px 0; text-shadow: 0 0 20px #ffeb3b;}
+        @keyframes floatUp { 0% { transform: translateY(0); } 100% { transform: translateY(-20px); } }
+        @keyframes glow { 0% { filter: drop-shadow(0 0 10px #e040fb); } 100% { filter: drop-shadow(0 0 40px #00e5ff); } }
+        
+        /* 過關小提示 */
+        #stage-clear {
+            width: 100%; background: rgba(100, 221, 23, 0.2); border: 2px solid #64dd17;
+            border-radius: 10px; padding: 10px; text-align: center; color: #b2ff59;
+            font-size: 1.4rem; font-weight: bold; display: none; margin-bottom: 10px; flex-shrink: 0;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="unicorn-overlay">
+            <div style="font-size: 3rem; margin-bottom: -20px;">✨ 魔法匯聚 ✨</div>
+            <div class="unicorn-icon">🦄</div>
+            <div class="celeb-title">美麗的獨角獸降臨了！</div>
+            <h2 style="color: #b2ebf2; font-family: monospace; text-align: center;">你收集了 20 顆魔法星星，<br>成為了森林最棒的勇者！</h2>
+            <button onclick="resetUnicorn()" style="padding: 15px 30px; font-size: 1.5rem; background-color: #e040fb; color: white; border: none; border-radius: 50px; font-weight: bold; cursor: pointer; margin-top: 20px; box-shadow: 0 5px 0 #aa00ff;">✨ 重新開始冒險</button>
+        </div>
+
+        <div id="top-bar">
+            <div class="progress-title">🌟 獨角獸召喚進度 (集滿20顆)</div>
+            <div class="progress-bg"><div class="progress-fill" id="star-fill"></div></div>
+            <div class="star-count" id="star-text">0/20</div>
+        </div>
+
+        <div id="mission-board">
+            <button id="btn-random" onclick="generateBattle()">逃跑換題</button>
+            <div class="mission-title">🎯 討伐目標：擊敗下方數字的「因數怪獸」</div>
+            <div class="target-number" id="target-number">24</div>
+        </div>
+
+        <div id="combat-msg">準備戰鬥！點擊可以平分目標的怪獸！</div>
+
+        <div id="stage-clear">
+            🎉 區域怪獸清理完畢！準備前往下一個區域...
+        </div>
+
+        <div id="battle-arena">
+            </div>
+
+    </div>
+
+    <script>
+        // --- 存檔與機制設定 ---
+        const UNICORN_GOAL = 20;
+        let saveData = { stars: 0 };
+
+        function loadSave() {
+            try {
+                const stored = localStorage.getItem('ForestMathSave');
+                if (stored) {
+                    const parsed = JSON.parse(stored);
+                    if (parsed.stars !== undefined) saveData = parsed;
+                }
+            } catch(e) {}
+            updateStarUI();
+        }
+
+        function saveProgress() {
+            localStorage.setItem('ForestMathSave', JSON.stringify(saveData));
+            updateStarUI();
+        }
+
+        // --- 狀態變數 ---
+        let currentTarget = 24; 
+        let realFactors = []; 
+        let defeatedCount = 0; 
+        let isInputLocked = false;
+
+        const targetNumberEl = document.getElementById('target-number');
+        const combatMsg = document.getElementById('combat-msg');
+        const arena = document.getElementById('battle-arena');
+        const container = document.getElementById('game-container');
+        const stageClearMsg = document.getElementById('stage-clear');
+        const unicornOverlay = document.getElementById('unicorn-overlay');
+
+        // 怪獸圖庫
+        const monsterIcons = ['👹', '👺', '👾', '🦖', '🐉', '🦇', '🕷️', '🧟'];
+
+        // --- 音效引擎 ---
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let audioCtx;
+        function playSound(type) {
+            if (!audioCtx) audioCtx = new AudioContext();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            
+            if (type === 'hit') {
+                // 揮劍擊中聲
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(800, audioCtx.currentTime); 
+                osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.1); 
+                gain.gain.setValueAtTime(0.3, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1); 
+                osc.start(audioCtx.currentTime); osc.stop(audioCtx.currentTime + 0.1);
+            } else if (type === 'damage') {
+                // 受傷低吼聲
+                osc.type = 'square'; osc.frequency.setValueAtTime(150, audioCtx.currentTime); 
+                osc.frequency.linearRampToValueAtTime(50, audioCtx.currentTime + 0.4); 
+                gain.gain.setValueAtTime(0.5, audioCtx.currentTime); gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.4); 
+                osc.start(audioCtx.currentTime); osc.stop(audioCtx.currentTime + 0.4);
+            } else if (type === 'star') {
+                // 獲得星星叮叮聲
+                osc.type = 'sine'; osc.frequency.setValueAtTime(1200, audioCtx.currentTime); 
+                osc.frequency.linearRampToValueAtTime(2000, audioCtx.currentTime + 0.3); 
+                gain.gain.setValueAtTime(0.2, audioCtx.currentTime); gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.3); 
+                osc.start(audioCtx.currentTime); osc.stop(audioCtx.currentTime + 0.3);
+            } else if (type === 'unicorn') {
+                // 獨角獸降臨神聖音效
+                osc.type = 'triangle'; osc.frequency.setValueAtTime(400, audioCtx.currentTime); 
+                osc.frequency.linearRampToValueAtTime(600, audioCtx.currentTime + 0.5); 
+                osc.frequency.linearRampToValueAtTime(800, audioCtx.currentTime + 1.0); 
+                gain.gain.setValueAtTime(0.3, audioCtx.currentTime); gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 2.0); 
+                osc.start(audioCtx.currentTime); osc.stop(audioCtx.currentTime + 2.0);
+            }
+        }
+
+        // --- 進度條與獨角獸邏輯 ---
+        function updateStarUI() {
+            document.getElementById('star-text').innerText = `${saveData.stars}/${UNICORN_GOAL}`;
+            const percentage = Math.min(100, (saveData.stars / UNICORN_GOAL) * 100);
+            document.getElementById('star-fill').style.width = percentage + '%';
+
+            if (saveData.stars >= UNICORN_GOAL && unicornOverlay.style.display !== 'flex') {
+                setTimeout(() => {
+                    playSound('unicorn');
+                    unicornOverlay.style.display = 'flex';
+                }, 1000);
+            }
+        }
+
+        window.resetUnicorn = function() {
+            saveData.stars = 0;
+            saveProgress();
+            unicornOverlay.style.display = 'none';
+            generateBattle();
+        }
+
+        // --- 飛行星星特效 ---
+        function flyStarToBar(startX, startY) {
+            const star = document.createElement('div');
+            star.innerText = '⭐';
+            star.className = 'flying-star';
+            star.style.left = startX + 'px';
+            star.style.top = startY + 'px';
+            document.body.appendChild(star);
+
+            // 目標：頂部進度條右側的數字
+            const targetRect = document.getElementById('star-text').getBoundingClientRect();
+            const endX = targetRect.left;
+            const endY = targetRect.top;
+
+            setTimeout(() => {
+                star.style.transform = `translate(${endX - startX}px, ${endY - startY}px) scale(0.5) rotate(360deg)`;
+                star.style.opacity = '0';
+            }, 10);
+
+            setTimeout(() => {
+                star.remove();
+                playSound('star');
+                saveData.stars += 1;
+                saveProgress();
+            }, 800);
+        }
+
+        // --- 產生戰鬥關卡 ---
+        window.generateBattle = function() {
+            if (saveData.stars >= UNICORN_GOAL) return; // 已經滿了先不給打
+
+            stageClearMsg.style.display = 'none';
+            isInputLocked = false;
+            
+            // 隨機目標 10 ~ 60
+            currentTarget = Math.floor(Math.random() * 51) + 10; 
+            realFactors = [];
+            defeatedCount = 0;
+
+            for (let i = 1; i <= currentTarget; i++) {
+                if (currentTarget % i === 0) realFactors.push(i);
+            }
+
+            // 產生干擾數字
+            let distractors = [];
+            let maxDistractor = Math.max(currentTarget, 20);
+            while(distractors.length < 5) {
+                let fakeNum = Math.floor(Math.random() * (maxDistractor - 1)) + 2; 
+                if (!realFactors.includes(fakeNum) && !distractors.includes(fakeNum)) distractors.push(fakeNum);
+            }
+
+            let allMonsters = [...realFactors, ...distractors];
+            allMonsters.sort(() => Math.random() - 0.5);
+
+            // 更新 UI
+            targetNumberEl.innerText = currentTarget;
+            combatMsg.innerHTML = `揮劍打擊！找出 <span style="color:#18ffff;">${currentTarget}</span> 的所有因數怪獸！`;
+            combatMsg.style.color = "#ffeb3b";
+            arena.innerHTML = '';
+
+            // 產生怪獸
+            allMonsters.forEach(num => {
+                const rock = document.createElement('div');
+                rock.className = 'monster';
+                const randIcon = monsterIcons[Math.floor(Math.random() * monsterIcons.length)];
+                
+                rock.innerHTML = `
+                    <div class="monster-sprite">${randIcon}</div>
+                    <div class="monster-number">${num}</div>
+                `;
+                
+                rock.onclick = (e) => attackMonster(num, rock, e);
+                arena.appendChild(rock);
+            });
+        }
+
+        // --- 戰鬥互動邏輯 ---
+        function attackMonster(num, element, event) {
+            if (isInputLocked || element.classList.contains('defeated')) return;
+
+            if (realFactors.includes(num)) {
+                // 🗡️ 打擊成功！
+                playSound('hit');
+                element.classList.add('defeated');
+                defeatedCount++;
+
+                combatMsg.innerHTML = `💥 漂亮！<span style="color:#00ff88;">${num} 是因數！</span> 獲得魔法星星！`;
+
+                // 星星飛行動畫
+                const rect = element.getBoundingClientRect();
+                flyStarToBar(rect.left + rect.width/2, rect.top + rect.height/2);
+                
+                // 檢查是否全滅
+                if (defeatedCount === realFactors.length) {
+                    isInputLocked = true;
+                    setTimeout(() => {
+                        stageClearMsg.style.display = 'block';
+                        combatMsg.innerHTML = "區域清理完畢！";
+                        // 3秒後自動換下一題
+                        setTimeout(generateBattle, 3000);
+                    }, 1500);
+                }
+
+            } else {
+                // 💢 打錯了 (被怪獸咬)
+                isInputLocked = true; // 暫時鎖定，避免狂按
+                playSound('damage');
+                
+                // 怪獸撲上來
+                element.classList.add('attacking');
+                // 畫面紅光震動
+                container.classList.add('damage-flash');
+
+                combatMsg.innerHTML = `🩸 啊！<span style="color:#ff1744;">${num} 不是因數，被怪獸咬了一口！</span>`;
+
+                // 復原狀態
+                setTimeout(() => {
+                    element.classList.remove('attacking');
+                    container.classList.remove('damage-flash');
+                    isInputLocked = false;
+                }, 500);
+            }
+        }
+
+        // 啟動
+        loadSave();
+        if (saveData.stars < UNICORN_GOAL) {
+            generateBattle();
+        }
+
+    </script>
+</body>
+</html>
